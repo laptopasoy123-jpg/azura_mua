@@ -277,6 +277,13 @@ export interface WeddingLookDetail {
   accessories: string
   shoes: string
   attireId: string
+  kebayaImageUrl?: string
+  jarik?: string
+  jarikImageUrl?: string
+  lookImageUrl?: string
+  footwearImageUrl?: string
+  otherRequest?: string
+  otherRequestImageUrl?: string
 }
 
 export interface WeddingEventDetail {
@@ -370,9 +377,16 @@ const hasEventContent = (event: Partial<WeddingEventDetail>) =>
     || event.readyTime?.trim()
     || event.timeNote?.trim()
     || event.bride?.attireId
+    || event.bride?.kebayaImageUrl
+    || event.bride?.jarik?.trim()
+    || event.bride?.jarikImageUrl
     || event.bride?.look?.trim()
+    || event.bride?.lookImageUrl
     || event.bride?.accessories?.trim()
     || event.bride?.shoes?.trim()
+    || event.bride?.footwearImageUrl
+    || event.bride?.otherRequest?.trim()
+    || event.bride?.otherRequestImageUrl
     || event.groom?.attireId
     || event.groom?.look?.trim()
     || event.groom?.accessories?.trim()
@@ -391,6 +405,13 @@ const normalizeWeddingForms = (forms: WeddingFittingForm[]): WeddingFittingForm[
         accessories: ev.bride?.accessories ?? '',
         shoes: ev.bride?.shoes ?? '',
         attireId: ev.bride?.attireId ?? '',
+        kebayaImageUrl: ev.bride?.kebayaImageUrl ?? '',
+        jarik: ev.bride?.jarik ?? '',
+        jarikImageUrl: ev.bride?.jarikImageUrl ?? '',
+        lookImageUrl: ev.bride?.lookImageUrl ?? '',
+        footwearImageUrl: ev.bride?.footwearImageUrl ?? '',
+        otherRequest: ev.bride?.otherRequest ?? '',
+        otherRequestImageUrl: ev.bride?.otherRequestImageUrl ?? '',
       },
       groom: {
         look: ev.groom?.look ?? '',
@@ -415,7 +436,19 @@ const normalizeWeddingForms = (forms: WeddingFittingForm[]): WeddingFittingForm[
           name: '',
           readyTime: '',
           timeNote: '',
-          bride: { look: '', accessories: '', shoes: '', attireId: '' },
+          bride: {
+            look: '',
+            accessories: '',
+            shoes: '',
+            attireId: '',
+            kebayaImageUrl: '',
+            jarik: '',
+            jarikImageUrl: '',
+            lookImageUrl: '',
+            footwearImageUrl: '',
+            otherRequest: '',
+            otherRequestImageUrl: '',
+          },
           groom: { look: '', accessories: '', shoes: '', attireId: '' },
         },
       ]
@@ -442,6 +475,18 @@ const normalizeWeddingForms = (forms: WeddingFittingForm[]): WeddingFittingForm[
         ibuBesan: '',
         bapakBesan: '',
         terimaTamu: '',
+        kembarMayangImageUrl: '',
+        kembarMayangPiLd: '',
+        kembarMayangPiSlop: '',
+        kembarMayangPaLd: '',
+        kembarMayangPaBlangkon: '',
+        kembarMayangPaSlop: '',
+        ortuImageUrl: '',
+        ortuIbuBesanLd: '',
+        ortuJarik: '',
+        ortuBapakBesanLd: '',
+        ortuBlangkon: '',
+        ortuSlop: '',
         softlens: '',
         melati: '',
         henna: '',
@@ -449,13 +494,6 @@ const normalizeWeddingForms = (forms: WeddingFittingForm[]): WeddingFittingForm[
         ...(form.uniforms ?? {}),
       },
       vendors: {
-        deco: '',
-        doc: '',
-        wcc: '',
-        mc: '',
-        tenda: '',
-        seserahan: '',
-        wo: '',
         ...(form.vendors ?? {}),
       },
       events: visibleEvents,

@@ -623,11 +623,28 @@ export const pullAllFromSupabase = async (): Promise<RemoteHydrationResult | nul
     out.weddingForms = (formsRes.data ?? []).map((f) => {
       const extras = (f.uniforms_and_extras ?? {}) as Record<string, unknown>
       const rawUniforms = (extras.uniforms ?? extras) as Record<string, string>
+      const eventBrideExtras = (extras.eventBrideExtras ?? {}) as Record<string, Record<string, string>>
+      const mergedEvents = (eventDetailsByFormId.get(String(f.id)) ?? []).map((ev) => {
+        const bExtra = eventBrideExtras[String(ev.number)] ?? {}
+        return {
+          ...ev,
+          bride: {
+            ...ev.bride,
+            kebayaImageUrl: String(bExtra.kebayaImageUrl ?? ''),
+            jarik: String(bExtra.jarik ?? ''),
+            jarikImageUrl: String(bExtra.jarikImageUrl ?? ''),
+            lookImageUrl: String(bExtra.lookImageUrl ?? ''),
+            footwearImageUrl: String(bExtra.footwearImageUrl ?? ''),
+            otherRequest: String(bExtra.otherRequest ?? ''),
+            otherRequestImageUrl: String(bExtra.otherRequestImageUrl ?? ''),
+          },
+        }
+      })
       return {
         id: String(f.id),
         bookingId: String(f.booking_id),
         measurements: (f.measurements ?? {}) as Record<string, Record<string, string>>,
-        events: eventDetailsByFormId.get(String(f.id)) ?? [],
+        events: mergedEvents,
         uniforms: rawUniforms,
         manggoloBlangkon: extras.manggoloBlangkon !== undefined ? (extras.manggoloBlangkon as number | null) : null,
         manggoloSlop: extras.manggoloSlop !== undefined ? (extras.manggoloSlop as number | null) : null,
@@ -1001,6 +1018,22 @@ export const syncWeddingAttire = (att: WeddingAttire) => runBg(async (sb) => {
   })
 })
 
+const serializeEventBrideExtras = (events: WeddingFittingForm['events']) =>
+  Object.fromEntries(
+    events.map((ev) => [
+      String(ev.number),
+      {
+        kebayaImageUrl: ev.bride?.kebayaImageUrl || '',
+        jarik: ev.bride?.jarik || '',
+        jarikImageUrl: ev.bride?.jarikImageUrl || '',
+        lookImageUrl: ev.bride?.lookImageUrl || '',
+        footwearImageUrl: ev.bride?.footwearImageUrl || '',
+        otherRequest: ev.bride?.otherRequest || '',
+        otherRequestImageUrl: ev.bride?.otherRequestImageUrl || '',
+      },
+    ]),
+  )
+
 export const syncWeddingForm = (form: WeddingFittingForm) => runBg(async (sb) => {
   const formUuid = toDbUuid(form.id)
   const bookingUuid = toDbUuid(form.bookingId)
@@ -1012,6 +1045,7 @@ export const syncWeddingForm = (form: WeddingFittingForm) => runBg(async (sb) =>
       uniforms: form.uniforms ?? {},
       manggoloBlangkon: form.manggoloBlangkon,
       manggoloSlop: form.manggoloSlop,
+      eventBrideExtras: serializeEventBrideExtras(form.events ?? []),
     },
     vendors: form.vendors ?? {},
   }, 'booking_id')
@@ -1362,6 +1396,7 @@ export const pushSnapshotToSupabase = async (snapshot: {
           uniforms: form.uniforms ?? {},
           manggoloBlangkon: form.manggoloBlangkon,
           manggoloSlop: form.manggoloSlop,
+          eventBrideExtras: serializeEventBrideExtras(form.events ?? []),
         },
         vendors: form.vendors ?? {},
       }, 'booking_id')

@@ -6162,4 +6162,297 @@ tr.is-editing-row td {
   }
 }
 
+/* ===== Fitting Form Visual Bride, Family Photo Cards & Others ===== */
+.couple-detail-grid--stacked {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+}
+
+.bride-visual-card {
+  display: flex !important;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.couple-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.couple-card-head h4 {
+  margin: 0;
+}
+
+.couple-card-sub {
+  font-size: 12px;
+  color: #7b6f64;
+}
+
+.bride-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.bride-visual-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e6dfd4;
+  border-radius: 12px;
+  background: #fdfbf8;
+  min-width: 0;
+}
+
+.bride-visual-item input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.bride-visual-item .attire-picker-trigger {
+  min-height: 40px;
+}
+
+.bride-item-meta {
+  font-size: 11px;
+  color: #837568;
+  line-height: 1.35;
+}
+
+.fitting-photo-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.fitting-photo-preview,
+.fitting-photo-empty {
+  width: 100%;
+  height: 136px;
+  border-radius: 10px;
+  border: 1px solid #e2d8c9;
+  background: #f5efe6;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #8a7c6e;
+  padding: 0;
+}
+
+.fitting-photo-slot--tall .fitting-photo-preview,
+.fitting-photo-slot--tall .fitting-photo-empty {
+  height: 205px;
+}
+
+.fitting-photo-preview {
+  cursor: zoom-in;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.fitting-photo-preview:hover {
+  border-color: #b68a56;
+}
+
+.fitting-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fitting-photo-empty small {
+  font-size: 11px;
+  color: #8e8071;
+}
+
+.fitting-photo-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fitting-photo-upload-btn {
+  position: relative;
+  flex: 1 1 auto;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px dashed #c8b69c;
+  background: #faf6ef;
+  color: #5d4732;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.fitting-photo-upload-btn:hover {
+  background: #f3eadc;
+  border-color: #a98150;
+}
+
+.fitting-photo-upload-btn input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.fitting-photo-remove-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid #e6cec8;
+  background: #fdf2f0;
+  color: #b13d34;
+  cursor: pointer;
+  padding: 0;
+}
+
+.fitting-photo-remove-btn:hover {
+  background: #fae3df;
+}
+
+.family-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 20px 20px;
+}
+
+.family-photo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e5ddd1;
+  border-radius: 14px;
+  background: #faf8f4;
+  min-width: 0;
+}
+
+.family-photo-card h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #5c4631;
+  letter-spacing: 0.01em;
+}
+
+.family-photo-card-body {
+  display: grid;
+  grid-template-columns: 155px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.family-photo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.family-fields-col {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.others-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 20px 20px;
+  align-items: end;
+}
+
+.others-field-grid label > span {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.softlens-label-row {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.quick-choice-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quick-choice-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #d9cbb7;
+  background: #faf6ef;
+  color: #634d36;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.quick-choice-pill:hover,
+.quick-choice-pill.active {
+  background: #5c4631;
+  border-color: #5c4631;
+  color: #fff;
+}
+
+.fitting-preview-fieldset:disabled .fitting-photo-actions,
+.fitting-preview-fieldset:disabled .quick-choice-group {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .family-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .others-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .family-cards-grid,
+  .others-field-grid {
+    padding: 12px;
+  }
+  .family-photo-card-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fitting-photo-slot--tall .fitting-photo-preview,
+  .fitting-photo-slot--tall .fitting-photo-empty {
+    height: 165px;
+  }
+}
+
+
 

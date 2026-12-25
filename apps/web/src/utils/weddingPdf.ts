@@ -21,16 +21,6 @@ const measurementGroupMeta = [
   { key: 'terimaTamu', label: 'Guest Greeters', fields: ['List LD'] },
 ] as const
 
-const vendorMeta = [
-  ['deco', 'Decoration'],
-  ['doc', 'Documentation'],
-  ['wcc', 'Wedding Cake / Catering'],
-  ['mc', 'Master of Ceremony'],
-  ['tenda', 'Tent & Stage'],
-  ['seserahan', 'Seserahan'],
-  ['wo', 'Wedding Organizer'],
-] as const
-
 const getAutoTableFinalY = (doc: jsPDF, fallback: number): number => {
   const last = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
   return last?.finalY ?? fallback
@@ -186,51 +176,175 @@ export const buildWeddingFittingPdfDoc = async (params: {
   y = ensureSpace(y, 18)
   y = renderGroupTable(terimaTamuGroup, marginX, y, contentWidth) + 7
 
+  const drawPhotoBox = (
+    boxX: number,
+    boxY: number,
+    boxW: number,
+    boxH: number,
+    img: LoadedPdfImage | null,
+  ) => {
+    doc.setFillColor(242, 236, 227)
+    doc.setDrawColor(...PDF_PALETTE.border)
+    doc.roundedRect(boxX, boxY, boxW, boxH, 1.5, 1.5, 'FD')
+
+    if (img) {
+      const scale = Math.min((boxW - 2) / img.width, (boxH - 2) / img.height)
+      const drawW = img.width * scale
+      const drawH = img.height * scale
+      const drawX = boxX + (boxW - drawW) / 2
+      const drawY = boxY + (boxH - drawH) / 2
+      doc.addImage(img.dataUrl, img.format, drawX, drawY, drawW, drawH)
+    } else {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7)
+      doc.setTextColor(125, 118, 110)
+      doc.text('No Photo', boxX + boxW / 2, boxY + boxH / 2 + 1, { align: 'center' })
+    }
+  }
+
+  const drawPhotoListCard = (params: {
+    x: number
+    y: number
+    width: number
+    height: number
+    title: string
+    img: LoadedPdfImage | null
+    imgBoxW: number
+    imgBoxH: number
+    wrappedRows: Array<{ lines: string[]; gapAfter?: number }>
+    fontSize?: number
+    lineHeight?: number
+  }) => {
+    const {
+      x,
+      y: cardY,
+      width,
+      height,
+      title,
+      img,
+      imgBoxW,
+      imgBoxH,
+      wrappedRows,
+      fontSize = 8,
+      lineHeight = 4.1,
+    } = params
+
+    doc.setFillColor(...PDF_PALETTE.ivory)
+    doc.setDrawColor(...PDF_PALETTE.border)
+    doc.roundedRect(x, cardY, width, height, 2, 2, 'FD')
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.4)
+    doc.setTextColor(...PDF_PALETTE.goldDark)
+    doc.text(title, x + 3.5, cardY + 5.5)
+
+    const boxX = x + 3.5
+    const boxY = cardY + 8
+    drawPhotoBox(boxX, boxY, imgBoxW, imgBoxH, img)
+
+    let cursorY = cardY + 11
+    const textStartX = boxX + imgBoxW + 3.8
+    doc.setFontSize(fontSize)
+    doc.setFont('helvetica', 'normal')
+    doc.setTextColor(...PDF_PALETTE.ink)
+    for (const row of wrappedRows) {
+      for (const line of row.lines) {
+        doc.text(line, textStartX, cursorY)
+        cursorY += lineHeight
+      }
+      cursorY += row.gapAfter ?? 1.2
+    }
+  }
+
   // 2. Events & Attire Selection (with Real Attire Photos)
-  y = drawSectionHeading(y, '2. Event Sessions & Selected Attire', 45)
+  y = drawSectionHeading(y, '2. Event Sessions & Selected Attire', 52)
 
   for (const event of form.events) {
     const brideAttire = findAttire(event.bride.attireId)
     const groomAttire = findAttire(event.groom.attireId)
-    const [brideImg, groomImg] = await Promise.all([
-      loadImageForPdf(brideAttire?.imageUrl),
+    const [
+      brideKebayaImg,
+      brideJarikImg,
+      brideLookImg,
+      brideFootwearImg,
+      brideRequestImg,
+      groomImg,
+    ] = await Promise.all([
+      loadImageForPdf(event.bride.kebayaImageUrl || brideAttire?.imageUrl),
+      loadImageForPdf(event.bride.jarikImageUrl),
+      loadImageForPdf(event.bride.lookImageUrl),
+      loadImageForPdf(event.bride.footwearImageUrl),
+      loadImageForPdf(event.bride.otherRequestImageUrl),
       loadImageForPdf(groomAttire?.imageUrl),
     ])
 
-    const colGap = 6
-    const cardW = (contentWidth - colGap) / 2
-    const imgBoxW = 28
-    const imgBoxH = 36
-    const textXOffset = imgBoxW + 4
-    const textW = cardW - textXOffset - 6
+    // Prepare Bride 5-tile visual card (full width)
+    const bridePadX = 3.5
+    const brideTileGap = 3
+    const brideTileW = (contentWidth - bridePadX * 2 - brideTileGap * 4) / 5
+    const bridePhotoH = 33
+    const brideCaptionLineH = 3.5
 
-    const buildCoupleLines = (
-      roleLabel: string,
-      attire: WeddingAttire | undefined,
-      detail: { look: string; accessories: string; shoes: string },
-    ) => {
-      const rows = [
-        { label: 'Attire', value: attire ? `${attire.name} (${attire.code} · Size ${attire.size})` : 'Not assigned yet' },
-        { label: 'Look', value: detail.look?.trim() || '-' },
-        { label: 'Accessories', value: detail.accessories?.trim() || '-' },
-        { label: 'Footwear', value: detail.shoes?.trim() || '-' },
-      ]
-      const wrapped = rows.map((row) => ({
-        label: row.label,
-        lines: doc.splitTextToSize(`${row.label}: ${row.value}`, textW) as string[],
-      }))
-      const totalTextHeight = wrapped.reduce((sum, r) => sum + r.lines.length * 4.3 + 1.4, 0)
-      return { roleLabel, wrapped, contentHeight: Math.max(imgBoxH + 2, totalTextHeight + 2) }
-    }
+    const brideTiles = [
+      {
+        label: 'Kebaya',
+        img: brideKebayaImg,
+        value: brideAttire ? `${brideAttire.name} (${brideAttire.code} · Size ${brideAttire.size})` : 'Not assigned yet',
+      },
+      {
+        label: 'Jarik',
+        img: brideJarikImg,
+        value: event.bride.jarik?.trim() || '-',
+      },
+      {
+        label: 'Look Hijab / Hairdo',
+        img: brideLookImg,
+        value: event.bride.look?.trim() || '-',
+      },
+      {
+        label: 'Footwear',
+        img: brideFootwearImg,
+        value: event.bride.shoes?.trim() || '-',
+      },
+      {
+        label: 'Request Lain',
+        img: brideRequestImg,
+        value: event.bride.otherRequest?.trim() || event.bride.accessories?.trim() || '-',
+      },
+    ].map((tile) => {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.2)
+      const lines = doc.splitTextToSize(tile.value, brideTileW - 1) as string[]
+      return { ...tile, lines }
+    })
 
-    const brideInfo = buildCoupleLines('BRIDE', brideAttire, event.bride)
-    const groomInfo = buildCoupleLines('GROOM', groomAttire, event.groom)
-    const coupleBodyHeight = Math.max(brideInfo.contentHeight, groomInfo.contentHeight) + 15
+    const maxBrideCaptionLines = Math.max(1, ...brideTiles.map((t) => t.lines.length))
+    const brideCardHeight = 8.5 + 4.5 + bridePhotoH + 3.2 + maxBrideCaptionLines * brideCaptionLineH + 2.5
+
+    // Prepare Groom card (same layout as before: photo on left, details on right)
+    const groomImgW = 28
+    const groomImgH = 36
+    const groomTextW = contentWidth - 3.5 - groomImgW - 3.8 - 4
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    const groomRawRows = [
+      `Attire: ${groomAttire ? `${groomAttire.name} (${groomAttire.code} · Size ${groomAttire.size})` : 'Not assigned yet'}`,
+      `Look: ${event.groom.look?.trim() || '-'}`,
+      `Accessories: ${event.groom.accessories?.trim() || '-'}`,
+      `Footwear: ${event.groom.shoes?.trim() || '-'}`,
+    ]
+    const groomWrapped = groomRawRows.map((text) => ({
+      lines: doc.splitTextToSize(text, groomTextW) as string[],
+      gapAfter: 1.4,
+    }))
+    const groomTextHeight = groomWrapped.reduce((sum, r) => sum + r.lines.length * 4.3 + r.gapAfter, 0)
+    const groomCardHeight = Math.max(groomImgH + 2, groomTextHeight + 2) + 11.5
 
     const eventHeaderHeight = 14
-    const totalEventBlockHeight = eventHeaderHeight + coupleBodyHeight + 6
-    y = ensureSpace(y, totalEventBlockHeight)
+    const totalEventBlockHeight = eventHeaderHeight + 2.5 + brideCardHeight + 3 + groomCardHeight + 4
+    y = ensureSpace(y, Math.min(totalEventBlockHeight, eventHeaderHeight + 2.5 + brideCardHeight + 4))
 
+    // Session Header
     doc.setFillColor(...PDF_PALETTE.espressoSoft)
     doc.roundedRect(marginX, y, contentWidth, eventHeaderHeight, 2, 2, 'F')
     doc.setFont('helvetica', 'bold')
@@ -247,155 +361,152 @@ export const buildWeddingFittingPdfDoc = async (params: {
     const timeLine = doc.splitTextToSize(`${timePart}   |   ${notePart}`, contentWidth - 8)
     doc.text(timeLine[0] ?? timePart, marginX + 4, y + 10.8)
 
-    const cardsY = y + eventHeaderHeight + 2.5
+    // Draw BRIDE 5-photo card
+    const brideCardY = y + eventHeaderHeight + 2.5
+    doc.setFillColor(...PDF_PALETTE.ivory)
+    doc.setDrawColor(...PDF_PALETTE.border)
+    doc.roundedRect(marginX, brideCardY, contentWidth, brideCardHeight, 2, 2, 'FD')
 
-    const drawCoupleCard = (
-      x: number,
-      info: ReturnType<typeof buildCoupleLines>,
-      img: LoadedPdfImage | null,
-    ) => {
-      doc.setFillColor(...PDF_PALETTE.ivory)
-      doc.setDrawColor(...PDF_PALETTE.border)
-      doc.roundedRect(x, cardsY, cardW, coupleBodyHeight, 2, 2, 'FD')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.4)
+    doc.setTextColor(...PDF_PALETTE.goldDark)
+    doc.text('BRIDE', marginX + bridePadX, brideCardY + 5.5)
+
+    brideTiles.forEach((tile, idx) => {
+      const tileX = marginX + bridePadX + idx * (brideTileW + brideTileGap)
+      const labelY = brideCardY + 10.5
+      const photoY = brideCardY + 12.2
 
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(8.4)
-      doc.setTextColor(...PDF_PALETTE.goldDark)
-      doc.text(info.roleLabel, x + 3.5, cardsY + 5.5)
+      doc.setFontSize(7.4)
+      doc.setTextColor(...PDF_PALETTE.ink)
+      doc.text(tile.label, tileX + brideTileW / 2, labelY, { align: 'center' })
 
-      const boxX = x + 3.5
-      const boxY = cardsY + 8
-      doc.setFillColor(242, 236, 227)
-      doc.setDrawColor(...PDF_PALETTE.border)
-      doc.roundedRect(boxX, boxY, imgBoxW, imgBoxH, 1.5, 1.5, 'FD')
+      drawPhotoBox(tileX, photoY, brideTileW, bridePhotoH, tile.img)
 
-      if (img) {
-        const scale = Math.min((imgBoxW - 2) / img.width, (imgBoxH - 2) / img.height)
-        const drawW = img.width * scale
-        const drawH = img.height * scale
-        const drawX = boxX + (imgBoxW - drawW) / 2
-        const drawY = boxY + (imgBoxH - drawH) / 2
-        doc.addImage(img.dataUrl, img.format, drawX, drawY, drawW, drawH)
-      } else {
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(7)
-        doc.setTextColor(125, 118, 110)
-        doc.text('No Photo', boxX + imgBoxW / 2, boxY + imgBoxH / 2 + 1, { align: 'center' })
+      let captionY = photoY + bridePhotoH + 3.4
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.2)
+      doc.setTextColor(...PDF_PALETTE.ink)
+      for (const line of tile.lines) {
+        doc.text(line, tileX + brideTileW / 2, captionY, { align: 'center' })
+        captionY += brideCaptionLineH
       }
+    })
 
-      let cursorY = cardsY + 11.5
-      const textStartX = x + 3.5 + textXOffset
-      doc.setFontSize(8)
-      for (const row of info.wrapped) {
-        doc.setFont('helvetica', 'normal')
-        doc.setTextColor(...PDF_PALETTE.ink)
-        for (let lineIdx = 0; lineIdx < row.lines.length; lineIdx += 1) {
-          doc.text(row.lines[lineIdx]!, textStartX, cursorY)
-          cursorY += 4.3
-        }
-        cursorY += 1.4
-      }
-    }
+    // Draw GROOM card below BRIDE card
+    const groomCardY = ensureSpace(brideCardY + brideCardHeight + 3, groomCardHeight + 4)
+    drawPhotoListCard({
+      x: marginX,
+      y: groomCardY,
+      width: contentWidth,
+      height: groomCardHeight,
+      title: 'GROOM',
+      img: groomImg,
+      imgBoxW: groomImgW,
+      imgBoxH: groomImgH,
+      wrappedRows: groomWrapped,
+      fontSize: 8,
+      lineHeight: 4.3,
+    })
 
-    drawCoupleCard(marginX, brideInfo, brideImg)
-    drawCoupleCard(marginX + cardW + colGap, groomInfo, groomImg)
-
-    y = cardsY + coupleBodyHeight + 5
+    y = groomCardY + groomCardHeight + 5
   }
 
-  // 3. Family & Extras
-  y = drawSectionHeading(y + 2, '3. Family Uniforms & Extras', 92)
+  // 3. Family Uniforms & Extras (2-column card format matching above: photo on left, list on right)
+  const [kembarMayangImg, ortuImg] = await Promise.all([
+    loadImageForPdf(form.uniforms.kembarMayangImageUrl),
+    loadImageForPdf(form.uniforms.ortuImageUrl),
+  ])
 
-  const domasManggoloRows: Array<[string, string]> = [
-    ['Domas (Uniform & Details)', form.uniforms.domas?.trim() || '-'],
-    ['Manggolo (Uniform & Details)', form.uniforms.manggolo?.trim() || '-'],
-    ['Manggolo — Blangkon Qty', form.manggoloBlangkon !== null && form.manggoloBlangkon !== undefined ? `${form.manggoloBlangkon} pcs` : '-'],
-    ['Manggolo — Slippers Qty', form.manggoloSlop !== null && form.manggoloSlop !== undefined ? `${form.manggoloSlop} pairs` : '-'],
-    ['Contact Lenses', form.uniforms.softlens?.trim() || '-'],
-  ]
+  const famCardGap = 6
+  const famCardW = (contentWidth - famCardGap) / 2
+  const famImgW = 28
+  const famImgH = 36
+  const famTextW = famCardW - 3.5 - famImgW - 3.8 - 3.5
 
-  const keluargaTambahanRows: Array<[string, string]> = [
-    ['Mother & In-laws', form.uniforms.ibuBesan?.trim() || '-'],
-    ['Father & In-laws', form.uniforms.bapakBesan?.trim() || '-'],
-    ['Guest Greeters', form.uniforms.terimaTamu?.trim() || '-'],
-    ['Fresh Jasmine', form.uniforms.melati?.trim() || '-'],
-    ['Henna Art', form.uniforms.henna?.trim() || '-'],
-    ['Other Notes', form.uniforms.tambahan?.trim() || '-'],
-  ]
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.8)
 
-  const famStartY = y
-  autoTable(doc, {
-    startY: famStartY,
-    margin: { left: marginX, right: pageWidth - (marginX + pairTableWidth), bottom: 16 },
-    tableWidth: pairTableWidth,
-    head: [['Domas, Manggolo & Lenses', 'Details / Qty']],
-    body: domasManggoloRows,
-    theme: 'grid',
-    rowPageBreak: 'avoid',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8,
-      cellPadding: 2.1,
-      textColor: [38, 33, 29],
-      lineColor: PDF_PALETTE.border,
-      overflow: 'linebreak',
-      valign: 'middle',
-    },
-    headStyles: {
-      fillColor: PDF_PALETTE.espressoSoft,
-      textColor: PDF_PALETTE.cream,
-      fontStyle: 'bold',
-      fontSize: 8.2,
-    },
-    columnStyles: {
-      0: { cellWidth: pairTableWidth * 0.54, fontStyle: 'bold', fillColor: PDF_PALETTE.ivory },
-      1: { cellWidth: pairTableWidth * 0.46 },
-    },
+  const kmPaBlangkon = form.uniforms.kembarMayangPaBlangkon?.trim()
+    || (form.manggoloBlangkon !== null && form.manggoloBlangkon !== undefined ? String(form.manggoloBlangkon) : '-')
+  const kmPaSlop = form.uniforms.kembarMayangPaSlop?.trim()
+    || (form.manggoloSlop !== null && form.manggoloSlop !== undefined ? String(form.manggoloSlop) : '-')
+
+  const kmWrapped = [
+    { text: `LD Kembar Mayang Pi: ${form.uniforms.kembarMayangPiLd?.trim() || '-'}`, gapAfter: 1.0 },
+    { text: `Size Slop: ${form.uniforms.kembarMayangPiSlop?.trim() || '-'}`, gapAfter: 2.2 },
+    { text: `LD Kembar Mayang Pa: ${form.uniforms.kembarMayangPaLd?.trim() || '-'}`, gapAfter: 1.0 },
+    { text: `Size Blangkon: ${kmPaBlangkon}`, gapAfter: 1.0 },
+    { text: `Size Slop: ${kmPaSlop}`, gapAfter: 1.0 },
+  ].map((row) => ({
+    lines: doc.splitTextToSize(row.text, famTextW) as string[],
+    gapAfter: row.gapAfter,
+  }))
+
+  const ortuWrapped = [
+    { text: `LD Ibu & Besan: ${form.uniforms.ortuIbuBesanLd?.trim() || form.uniforms.ibuBesan?.trim() || '-'}`, gapAfter: 1.2 },
+    { text: `Jarik: ${form.uniforms.ortuJarik?.trim() || '-'}`, gapAfter: 2.2 },
+    { text: `LD Bapak & Besan: ${form.uniforms.ortuBapakBesanLd?.trim() || form.uniforms.bapakBesan?.trim() || '-'}`, gapAfter: 1.2 },
+    { text: `Size Blangkon: ${form.uniforms.ortuBlangkon?.trim() || '-'}`, gapAfter: 1.2 },
+    { text: `Size Slop: ${form.uniforms.ortuSlop?.trim() || '-'}`, gapAfter: 1.0 },
+  ].map((row) => ({
+    lines: doc.splitTextToSize(row.text, famTextW) as string[],
+    gapAfter: row.gapAfter,
+  }))
+
+  const calcTextH = (rows: Array<{ lines: string[]; gapAfter: number }>) =>
+    rows.reduce((sum, r) => sum + r.lines.length * 4.0 + r.gapAfter, 0)
+
+  const famCardHeight = Math.max(famImgH + 2, calcTextH(kmWrapped) + 2, calcTextH(ortuWrapped) + 2) + 11.5
+
+  y = drawSectionHeading(y + 1, '3. Family Uniforms & Extras', famCardHeight + 14)
+
+  const famCardsY = y
+  drawPhotoListCard({
+    x: marginX,
+    y: famCardsY,
+    width: famCardW,
+    height: famCardHeight,
+    title: 'KEMBAR MAYANG (DOMAS & MANGGOLO)',
+    img: kembarMayangImg,
+    imgBoxW: famImgW,
+    imgBoxH: famImgH,
+    wrappedRows: kmWrapped,
+    fontSize: 7.8,
+    lineHeight: 4.0,
   })
-  const famLeftEndY = getAutoTableFinalY(doc, famStartY)
 
-  autoTable(doc, {
-    startY: famStartY,
-    margin: { left: marginX + pairTableWidth + pairColGap, right: marginX, bottom: 16 },
-    tableWidth: pairTableWidth,
-    head: [['Family & Additional Notes', 'Description']],
-    body: keluargaTambahanRows,
-    theme: 'grid',
-    rowPageBreak: 'avoid',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8,
-      cellPadding: 2.1,
-      textColor: [38, 33, 29],
-      lineColor: PDF_PALETTE.border,
-      overflow: 'linebreak',
-      valign: 'middle',
-    },
-    headStyles: {
-      fillColor: PDF_PALETTE.espressoSoft,
-      textColor: PDF_PALETTE.cream,
-      fontStyle: 'bold',
-      fontSize: 8.2,
-    },
-    columnStyles: {
-      0: { cellWidth: pairTableWidth * 0.46, fontStyle: 'bold', fillColor: PDF_PALETTE.ivory },
-      1: { cellWidth: pairTableWidth * 0.54 },
-    },
+  drawPhotoListCard({
+    x: marginX + famCardW + famCardGap,
+    y: famCardsY,
+    width: famCardW,
+    height: famCardHeight,
+    title: 'ORANG TUA & BESAN',
+    img: ortuImg,
+    imgBoxW: famImgW,
+    imgBoxH: famImgH,
+    wrappedRows: ortuWrapped,
+    fontSize: 7.8,
+    lineHeight: 4.0,
   })
-  const famRightEndY = getAutoTableFinalY(doc, famStartY)
 
-  y = Math.max(famLeftEndY, famRightEndY) + 7
+  y = famCardsY + famCardHeight + 6
 
-  // 4. Wedding Vendors
-  y = drawSectionHeading(y, '4. Partner Wedding Vendors', 76)
-  const vendorRows = vendorMeta.map(([key, label]) => [label, form.vendors[key]?.trim() || '-'])
+  // 4. Others (replaces Partner Wedding Vendors)
+  y = drawSectionHeading(y, '4. Others', 36)
+  const othersRows: Array<[string, string]> = [
+    ['Softlens', form.uniforms.softlens?.trim() || '-'],
+    ['Melati', form.uniforms.melati?.trim() || '-'],
+    ['Tambahan Lain', form.uniforms.tambahan?.trim() || '-'],
+  ]
 
   autoTable(doc, {
     startY: y,
     margin: { left: marginX, right: marginX, bottom: 16 },
     tableWidth: contentWidth,
-    head: [['Vendor Role', 'Vendor Name / Contact / Notes']],
-    body: vendorRows,
+    head: [['Others', 'Details / Notes']],
+    body: othersRows,
     theme: 'grid',
     rowPageBreak: 'avoid',
     styles: {

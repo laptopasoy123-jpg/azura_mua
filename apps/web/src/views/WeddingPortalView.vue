@@ -2,9 +2,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 import {
   Plus, Search, Shirt, ZoomIn, UploadCloud, LoaderCircle, Save, CalendarHeart,
-  Ruler, UsersRound, Store, Download, Trash2, Image as ImageIcon, Pencil,
+  Ruler, UsersRound, Download, Trash2, Image as ImageIcon, Pencil,
   CalendarDays, AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, CheckCircle2, RotateCcw,
-  ArrowUp, ArrowDown, ArrowUpDown, Eye,
+  ArrowUp, ArrowDown, ArrowUpDown, Eye, X,
 } from '@lucide/vue'
 import UiModal from '../components/UiModal.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -39,8 +39,11 @@ const showAttireForm = ref(false)
 const editingAttireId = ref('')
 const showZoom = ref(false)
 const zoomedAttire = ref<WeddingAttire | null>(null)
+const zoomedCustomPhoto = ref<{ title: string; imageUrl: string } | null>(null)
 const uploading = ref(false)
+const uploadingSlot = ref('')
 const uploadError = ref('')
+const photoUploadError = ref('')
 const imagePreview = ref('')
 const saveMessage = ref('')
 const lastSavedBookingId = ref('')
@@ -97,17 +100,7 @@ const downloadScheduleReport = async () => {
   }
 }
 
-const familyUniformFields = [
-  ['ibuBesan', 'Mother & In-laws', 'Color / style / hijab option'],
-  ['bapakBesan', 'Father & In-laws', 'Uniform details'],
-  ['terimaTamu', 'Guest Greeters', 'Color / style / hijab option'],
-] as const
-
-const addonUniformFields = [
-  ['melati', 'Fresh Jasmine', 'Jasmine floral details'],
-  ['henna', 'Henna Art', 'Henna design details'],
-  ['tambahan', 'Other Extras', 'Additional notes'],
-] as const
+const softlensQuickChoices = ['Brown', 'Grey'] as const
 
 const measurementGroups = [
   { key: 'bride', label: 'Bride', fields: ['LD', 'LPinggang', 'LPanggul', 'LLenganA', 'LLenganB', 'PLengan', 'Others adj', 'Shoes'] },
@@ -119,18 +112,24 @@ const measurementGroups = [
   { key: 'terimaTamu', label: 'Guest Greeters', fields: ['List LD'] },
 ]
 
-const softlensOptions = ['Normal', 'Plus', 'Astigmatism (Cylinder)'] as const
-
-const vendorFields = [
-  ['deco', 'Decoration'], ['doc', 'Documentation'], ['wcc', 'Wedding Cake / Catering'], ['mc', 'Master of Ceremony'], ['tenda', 'Tent & Stage'], ['seserahan', 'Seserahan'], ['wo', 'Wedding Organizer'],
-] as const
-
 const createBlankEvent = (number: 1 | 2 | 3): WeddingEventDetail => ({
   number,
   name: '',
   readyTime: '',
   timeNote: '',
-  bride: { look: '', accessories: '', shoes: '', attireId: '' },
+  bride: {
+    look: '',
+    accessories: '',
+    shoes: '',
+    attireId: '',
+    kebayaImageUrl: '',
+    jarik: '',
+    jarikImageUrl: '',
+    lookImageUrl: '',
+    footwearImageUrl: '',
+    otherRequest: '',
+    otherRequestImageUrl: '',
+  },
   groom: { look: '', accessories: '', shoes: '', attireId: '' },
 })
 
@@ -146,6 +145,18 @@ const blankForm = (bookingId = ''): WeddingFittingForm => ({
     ibuBesan: '',
     bapakBesan: '',
     terimaTamu: '',
+    kembarMayangImageUrl: '',
+    kembarMayangPiLd: '',
+    kembarMayangPiSlop: '',
+    kembarMayangPaLd: '',
+    kembarMayangPaBlangkon: '',
+    kembarMayangPaSlop: '',
+    ortuImageUrl: '',
+    ortuIbuBesanLd: '',
+    ortuJarik: '',
+    ortuBapakBesanLd: '',
+    ortuBlangkon: '',
+    ortuSlop: '',
     softlens: '',
     melati: '',
     henna: '',
@@ -153,7 +164,7 @@ const blankForm = (bookingId = ''): WeddingFittingForm => ({
   },
   manggoloBlangkon: null,
   manggoloSlop: null,
-  vendors: Object.fromEntries(vendorFields.map(([key]) => [key, ''])),
+  vendors: {},
   updatedAt: '',
 })
 
@@ -244,11 +255,6 @@ const attireCategoryFormOptions = [
   { value: 'Bride', label: 'Bride' },
   { value: 'Groom', label: 'Groom' },
 ]
-
-const softlensSelectOptions = computed(() => [
-  { value: '', label: 'Select lens type' },
-  ...softlensOptions.map((o) => ({ value: o, label: o })),
-])
 
 const fittingBookingSelectOptions = computed(() =>
   sortAlpha(fittingBookingOptions.value, (b) => store.customerFor(b.customerId)?.name ?? b.poNumber).map((b) => ({
@@ -389,6 +395,13 @@ const buildNormalizedForm = (bookingId: string): WeddingFittingForm => {
       accessories: ev?.bride?.accessories ?? '',
       shoes: ev?.bride?.shoes ?? '',
       attireId: ev?.bride?.attireId ?? '',
+      kebayaImageUrl: ev?.bride?.kebayaImageUrl ?? '',
+      jarik: ev?.bride?.jarik ?? '',
+      jarikImageUrl: ev?.bride?.jarikImageUrl ?? '',
+      lookImageUrl: ev?.bride?.lookImageUrl ?? '',
+      footwearImageUrl: ev?.bride?.footwearImageUrl ?? '',
+      otherRequest: ev?.bride?.otherRequest ?? ev?.bride?.accessories ?? '',
+      otherRequestImageUrl: ev?.bride?.otherRequestImageUrl ?? '',
     },
     groom: {
       look: ev?.groom?.look ?? '',
@@ -398,15 +411,29 @@ const buildNormalizedForm = (bookingId: string): WeddingFittingForm => {
     },
   }))
 
+  const mergedUniforms: Record<string, string> = { ...base.uniforms, ...(raw.uniforms ?? {}) }
+  if (!mergedUniforms.ortuIbuBesanLd && mergedUniforms.ibuBesan) {
+    mergedUniforms.ortuIbuBesanLd = mergedUniforms.ibuBesan
+  }
+  if (!mergedUniforms.ortuBapakBesanLd && mergedUniforms.bapakBesan) {
+    mergedUniforms.ortuBapakBesanLd = mergedUniforms.bapakBesan
+  }
+  if (!mergedUniforms.kembarMayangPaBlangkon && raw.manggoloBlangkon !== null && raw.manggoloBlangkon !== undefined) {
+    mergedUniforms.kembarMayangPaBlangkon = String(raw.manggoloBlangkon)
+  }
+  if (!mergedUniforms.kembarMayangPaSlop && raw.manggoloSlop !== null && raw.manggoloSlop !== undefined) {
+    mergedUniforms.kembarMayangPaSlop = String(raw.manggoloSlop)
+  }
+
   return {
     id: raw.id || base.id,
     bookingId: raw.bookingId || bookingId,
     measurements: mergedMeasurements,
     events: mergedEvents,
-    uniforms: { ...base.uniforms, ...(raw.uniforms ?? {}) },
+    uniforms: mergedUniforms,
     manggoloBlangkon: raw.manggoloBlangkon === undefined ? null : raw.manggoloBlangkon,
     manggoloSlop: raw.manggoloSlop === undefined ? null : raw.manggoloSlop,
-    vendors: { ...base.vendors, ...(raw.vendors ?? {}) },
+    vendors: { ...(raw.vendors ?? {}) },
     updatedAt: raw.updatedAt ?? '',
   }
 }
@@ -452,8 +479,37 @@ const removeEventSectionFrom = (target: WeddingFittingForm, index: number) => {
 }
 
 const openZoom = (item: WeddingAttire) => {
+  zoomedCustomPhoto.value = null
   zoomedAttire.value = item
   showZoom.value = true
+}
+
+const openPhotoZoom = (title: string, imageUrl?: string) => {
+  if (!imageUrl) return
+  zoomedAttire.value = null
+  zoomedCustomPhoto.value = { title, imageUrl }
+  showZoom.value = true
+}
+
+const handleFittingPhotoUpload = async (
+  event: Event,
+  slotKey: string,
+  onUploaded: (url: string) => void,
+) => {
+  const inputEl = event.target as HTMLInputElement
+  const file = inputEl.files?.[0]
+  if (!file) return
+  photoUploadError.value = ''
+  uploadingSlot.value = slotKey
+  try {
+    const result = await uploadImageWithFallback(file, 'wedding-attire')
+    onUploaded(result.url)
+  } catch (error) {
+    photoUploadError.value = error instanceof Error ? error.message : 'Failed to process photo.'
+  } finally {
+    uploadingSlot.value = ''
+    inputEl.value = ''
+  }
 }
 
 const openCreateAttire = () => {
@@ -1004,49 +1060,165 @@ const paginatedFittingList = computed(() => {
               </label>
             </div>
 
-            <div class="couple-detail-grid">
-              <section class="couple-detail-card">
-                <h4>Bride</h4>
-                <div class="couple-span-2">
-                  <span class="attire-field-label">Select Bride Attire (Catalog)</span>
-                  <AttireSelect
-                    v-model="event.bride.attireId"
-                    :options="brideAttireOptions"
-                    placeholder="Select Bride attire from catalog"
-                  />
+            <div class="couple-detail-grid couple-detail-grid--stacked">
+              <section class="couple-detail-card bride-visual-card">
+                <div class="couple-card-head">
+                  <h4>Bride</h4>
+                  <span class="couple-card-sub">Kebaya, Jarik, Look Hijab/Hairdo, Footwear &amp; Request Lain (dengan foto)</span>
                 </div>
 
-                <div class="selected-outfit couple-span-2" :class="{ empty: !event.bride.attireId }">
-                  <button
-                    v-if="selectedAttire(event.bride.attireId)?.imageUrl && !brokenImgIds[event.bride.attireId]"
-                    type="button"
-                    class="selected-outfit-thumb"
-                    title="Zoom attire photo"
-                    @click="openZoom(selectedAttire(event.bride.attireId)!)"
-                  >
-                    <img
-                      :src="selectedAttire(event.bride.attireId)?.imageUrl"
-                      :alt="selectedAttire(event.bride.attireId)?.name"
-                      loading="lazy"
-                      decoding="async"
-                      @error="markImgBroken(event.bride.attireId)"
+                <div class="bride-visual-grid">
+                  <!-- 1. Kebaya yang dipilih -->
+                  <div class="bride-visual-item">
+                    <span class="attire-field-label">1. Kebaya yang Dipilih</span>
+                    <div class="fitting-photo-slot">
+                      <button
+                        v-if="event.bride.kebayaImageUrl || (selectedAttire(event.bride.attireId)?.imageUrl && !brokenImgIds[event.bride.attireId])"
+                        type="button"
+                        class="fitting-photo-preview"
+                        title="Zoom foto kebaya"
+                        @click="openPhotoZoom(selectedAttire(event.bride.attireId)?.name || 'Kebaya Bride', event.bride.kebayaImageUrl || selectedAttire(event.bride.attireId)?.imageUrl)"
+                      >
+                        <img
+                          :src="event.bride.kebayaImageUrl || selectedAttire(event.bride.attireId)?.imageUrl"
+                          :alt="selectedAttire(event.bride.attireId)?.name || 'Kebaya'"
+                          loading="lazy"
+                          decoding="async"
+                          @error="!event.bride.kebayaImageUrl && markImgBroken(event.bride.attireId)"
+                        />
+                      </button>
+                      <span v-else class="fitting-photo-empty"><Shirt :size="20" /><small>Foto Kebaya</small></span>
+                      <div class="fitting-photo-actions">
+                        <label class="fitting-photo-upload-btn">
+                          <LoaderCircle v-if="uploadingSlot === `form-ev-${event.number}-kebaya`" class="spin" :size="13" />
+                          <UploadCloud v-else :size="13" />
+                          <span>{{ event.bride.kebayaImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `form-ev-${event.number}-kebaya`, (url) => { event.bride.kebayaImageUrl = url })" />
+                        </label>
+                        <button v-if="event.bride.kebayaImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto kustom" @click="event.bride.kebayaImageUrl = ''"><X :size="13" /></button>
+                      </div>
+                    </div>
+                    <AttireSelect
+                      v-model="event.bride.attireId"
+                      :options="brideAttireOptions"
+                      placeholder="Pilih Kebaya dari katalog"
                     />
-                  </button>
-                  <span v-else class="selected-outfit-placeholder"><Shirt :size="20" /></span>
-                  <div>
-                    <strong>{{ selectedAttire(event.bride.attireId)?.name ?? 'No attire selected' }}</strong>
-                    <small>{{ selectedAttire(event.bride.attireId) ? `${selectedAttire(event.bride.attireId)?.code} · Size ${selectedAttire(event.bride.attireId)?.size}` : 'Attire name and preview photo appear automatically once selected' }}</small>
+                    <small v-if="selectedAttire(event.bride.attireId)" class="bride-item-meta">{{ selectedAttire(event.bride.attireId)?.code }} · Size {{ selectedAttire(event.bride.attireId)?.size }}</small>
+                    <div v-if="attireSelectionAlert(event.bride.attireId)" class="attire-inline-alert">
+                      <AlertTriangle :size="13" />
+                      <span>{{ attireSelectionAlert(event.bride.attireId) }}</span>
+                    </div>
+                  </div>
+
+                  <!-- 2. Jarik yang dipilih -->
+                  <div class="bride-visual-item">
+                    <span class="attire-field-label">2. Jarik yang Dipilih</span>
+                    <div class="fitting-photo-slot">
+                      <button
+                        v-if="event.bride.jarikImageUrl"
+                        type="button"
+                        class="fitting-photo-preview"
+                        title="Zoom foto jarik"
+                        @click="openPhotoZoom('Jarik Bride', event.bride.jarikImageUrl)"
+                      >
+                        <img :src="event.bride.jarikImageUrl" alt="Jarik Bride" loading="lazy" decoding="async" />
+                      </button>
+                      <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Jarik</small></span>
+                      <div class="fitting-photo-actions">
+                        <label class="fitting-photo-upload-btn">
+                          <LoaderCircle v-if="uploadingSlot === `form-ev-${event.number}-jarik`" class="spin" :size="13" />
+                          <UploadCloud v-else :size="13" />
+                          <span>{{ event.bride.jarikImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `form-ev-${event.number}-jarik`, (url) => { event.bride.jarikImageUrl = url })" />
+                        </label>
+                        <button v-if="event.bride.jarikImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.jarikImageUrl = ''"><X :size="13" /></button>
+                      </div>
+                    </div>
+                    <input v-model="event.bride.jarik" placeholder="Motif / nama jarik" />
+                  </div>
+
+                  <!-- 3. Look Hijab / Hairdo -->
+                  <div class="bride-visual-item">
+                    <span class="attire-field-label">3. Look Hijab / Hairdo</span>
+                    <div class="fitting-photo-slot">
+                      <button
+                        v-if="event.bride.lookImageUrl"
+                        type="button"
+                        class="fitting-photo-preview"
+                        title="Zoom foto look hijab/hairdo"
+                        @click="openPhotoZoom('Look Hijab / Hairdo', event.bride.lookImageUrl)"
+                      >
+                        <img :src="event.bride.lookImageUrl" alt="Look Hijab / Hairdo" loading="lazy" decoding="async" />
+                      </button>
+                      <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Look</small></span>
+                      <div class="fitting-photo-actions">
+                        <label class="fitting-photo-upload-btn">
+                          <LoaderCircle v-if="uploadingSlot === `form-ev-${event.number}-look`" class="spin" :size="13" />
+                          <UploadCloud v-else :size="13" />
+                          <span>{{ event.bride.lookImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `form-ev-${event.number}-look`, (url) => { event.bride.lookImageUrl = url })" />
+                        </label>
+                        <button v-if="event.bride.lookImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.lookImageUrl = ''"><X :size="13" /></button>
+                      </div>
+                    </div>
+                    <input v-model="event.bride.look" placeholder="Detail look hijab / hairdo" />
+                  </div>
+
+                  <!-- 4. Footwear -->
+                  <div class="bride-visual-item">
+                    <span class="attire-field-label">4. Footwear</span>
+                    <div class="fitting-photo-slot">
+                      <button
+                        v-if="event.bride.footwearImageUrl"
+                        type="button"
+                        class="fitting-photo-preview"
+                        title="Zoom foto footwear"
+                        @click="openPhotoZoom('Footwear Bride', event.bride.footwearImageUrl)"
+                      >
+                        <img :src="event.bride.footwearImageUrl" alt="Footwear Bride" loading="lazy" decoding="async" />
+                      </button>
+                      <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Footwear</small></span>
+                      <div class="fitting-photo-actions">
+                        <label class="fitting-photo-upload-btn">
+                          <LoaderCircle v-if="uploadingSlot === `form-ev-${event.number}-footwear`" class="spin" :size="13" />
+                          <UploadCloud v-else :size="13" />
+                          <span>{{ event.bride.footwearImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `form-ev-${event.number}-footwear`, (url) => { event.bride.footwearImageUrl = url })" />
+                        </label>
+                        <button v-if="event.bride.footwearImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.footwearImageUrl = ''"><X :size="13" /></button>
+                      </div>
+                    </div>
+                    <input v-model="event.bride.shoes" placeholder="Sepatu / heels / size" />
+                  </div>
+
+                  <!-- 5. Request Lain -->
+                  <div class="bride-visual-item">
+                    <span class="attire-field-label">5. Request Lain</span>
+                    <div class="fitting-photo-slot">
+                      <button
+                        v-if="event.bride.otherRequestImageUrl"
+                        type="button"
+                        class="fitting-photo-preview"
+                        title="Zoom foto request lain"
+                        @click="openPhotoZoom('Request Lain Bride', event.bride.otherRequestImageUrl)"
+                      >
+                        <img :src="event.bride.otherRequestImageUrl" alt="Request Lain Bride" loading="lazy" decoding="async" />
+                      </button>
+                      <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Request</small></span>
+                      <div class="fitting-photo-actions">
+                        <label class="fitting-photo-upload-btn">
+                          <LoaderCircle v-if="uploadingSlot === `form-ev-${event.number}-request`" class="spin" :size="13" />
+                          <UploadCloud v-else :size="13" />
+                          <span>{{ event.bride.otherRequestImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `form-ev-${event.number}-request`, (url) => { event.bride.otherRequestImageUrl = url })" />
+                        </label>
+                        <button v-if="event.bride.otherRequestImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.otherRequestImageUrl = ''"><X :size="13" /></button>
+                      </div>
+                    </div>
+                    <input v-model="event.bride.otherRequest" placeholder="Aksesoris / veil / catatan" />
                   </div>
                 </div>
-
-                <div v-if="attireSelectionAlert(event.bride.attireId)" class="attire-inline-alert couple-span-2">
-                  <AlertTriangle :size="14" />
-                  <span>{{ attireSelectionAlert(event.bride.attireId) }}</span>
-                </div>
-
-                <label><span>Look</span><input v-model="event.bride.look" placeholder="Makeup look details" /></label>
-                <label><span>Accessories</span><input v-model="event.bride.accessories" placeholder="Accessories" /></label>
-                <label class="couple-span-2"><span>Footwear</span><input v-model="event.bride.shoes" placeholder="Shoes / heels" /></label>
+                <p v-if="photoUploadError" class="form-error">{{ photoUploadError }}</p>
               </section>
 
               <section class="couple-detail-card">
@@ -1103,89 +1275,134 @@ const paginatedFittingList = computed(() => {
         </div>
       </section>
 
-      <div class="wedding-bottom-grid">
-        <section class="panel wedding-mini-form">
-          <header class="wedding-section-head">
+      <section class="panel wedding-mini-form">
+        <header class="wedding-section-head">
+          <div>
+            <span class="section-number">04</span>
             <div>
-              <span class="section-number">04</span>
-              <div>
-                <span class="eyebrow">Family &amp; extras</span>
-                <h3>Uniforms &amp; Details</h3>
-                <p>Domas, Manggolo, Softlens, family attire, and add-on floral/henna requests.</p>
-              </div>
-            </div>
-            <UsersRound :size="21" />
-          </header>
-
-          <div class="uniform-sections">
-            <div class="uniform-group-box">
-              <h4>Domas &amp; Manggolo</h4>
-              <div class="uniform-group-fields uniform-group-fields--two">
-                <label>
-                  <span>Domas Uniform &amp; Details</span>
-                  <input v-model="fittingForm.uniforms.domas" placeholder="Color / style / hijab option" />
-                </label>
-                <label>
-                  <span>Manggolo Uniform &amp; Details</span>
-                  <input v-model="fittingForm.uniforms.manggolo" placeholder="Manggolo uniform details" />
-                </label>
-                <label>
-                  <span>Blangkon Qty (pcs)</span>
-                  <input v-model.number="fittingForm.manggoloBlangkon" type="number" min="0" placeholder="0" />
-                </label>
-                <label>
-                  <span>Slippers Qty (pairs)</span>
-                  <input v-model.number="fittingForm.manggoloSlop" type="number" min="0" placeholder="0" />
-                </label>
-              </div>
-            </div>
-
-            <div class="uniform-group-box">
-              <h4>Family &amp; Guest Greeters</h4>
-              <div class="uniform-group-fields uniform-group-fields--three">
-                <label v-for="([key, label, placeholder]) in familyUniformFields" :key="key">
-                  <span>{{ label }}</span>
-                  <input v-model="fittingForm.uniforms[key]" :placeholder="placeholder" />
-                </label>
-              </div>
-            </div>
-
-            <div class="uniform-group-box">
-              <h4>Contact Lenses &amp; Extras</h4>
-              <div class="uniform-group-fields uniform-group-fields--two">
-                <label class="is-optional">
-                  <span>Contact Lenses <em class="opt-tag">Optional</em></span>
-                  <SearchSelect v-model="fittingForm.uniforms.softlens" :options="softlensSelectOptions" clearable placeholder="Select lens type" search-placeholder="Search lens…" />
-                </label>
-                <label v-for="([key, label, placeholder]) in addonUniformFields" :key="key">
-                  <span>{{ label }}</span>
-                  <input v-model="fittingForm.uniforms[key]" :placeholder="placeholder" />
-                </label>
-              </div>
+              <span class="eyebrow">Family &amp; extras</span>
+              <h3>Family Uniforms &amp; Extras</h3>
+              <p>Foto baju yang dipilih beserta rincian ukuran Kembar Mayang (Domas &amp; Manggolo) dan Orang Tua &amp; Besan.</p>
             </div>
           </div>
-        </section>
+          <UsersRound :size="21" />
+        </header>
 
-        <section class="panel wedding-mini-form">
-          <header class="wedding-section-head">
-            <div>
-              <span class="section-number">05</span>
-              <div>
-                <span class="eyebrow">Vendor directory</span>
-                <h3>Partner Wedding Vendors</h3>
-                <p>Track all supporting vendors for this wedding day.</p>
+        <div class="family-cards-grid">
+          <article class="family-photo-card">
+            <h4>Kembar Mayang (Domas &amp; Manggolo)</h4>
+            <div class="family-photo-card-body">
+              <div class="family-photo-col">
+                <span class="attire-field-label">Foto Baju yang Dipilih</span>
+                <div class="fitting-photo-slot fitting-photo-slot--tall">
+                  <button
+                    v-if="fittingForm.uniforms.kembarMayangImageUrl"
+                    type="button"
+                    class="fitting-photo-preview"
+                    title="Zoom foto baju Kembar Mayang"
+                    @click="openPhotoZoom('Baju Kembar Mayang', fittingForm.uniforms.kembarMayangImageUrl)"
+                  >
+                    <img :src="fittingForm.uniforms.kembarMayangImageUrl" alt="Foto baju Kembar Mayang" loading="lazy" decoding="async" />
+                  </button>
+                  <span v-else class="fitting-photo-empty"><Shirt :size="24" /><small>No Photo</small></span>
+                  <div class="fitting-photo-actions">
+                    <label class="fitting-photo-upload-btn">
+                      <LoaderCircle v-if="uploadingSlot === 'form-km-photo'" class="spin" :size="13" />
+                      <UploadCloud v-else :size="13" />
+                      <span>{{ fittingForm.uniforms.kembarMayangImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                      <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, 'form-km-photo', (url) => { fittingForm.uniforms.kembarMayangImageUrl = url })" />
+                    </label>
+                    <button v-if="fittingForm.uniforms.kembarMayangImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="fittingForm.uniforms.kembarMayangImageUrl = ''"><X :size="13" /></button>
+                  </div>
+                </div>
+              </div>
+              <div class="family-fields-col">
+                <label><span>LD Kembar Mayang Pi</span><input v-model="fittingForm.uniforms.kembarMayangPiLd" placeholder="e.g. 92, 96 cm" /></label>
+                <label><span>Size Slop (Pi)</span><input v-model="fittingForm.uniforms.kembarMayangPiSlop" placeholder="e.g. 38, 39" /></label>
+                <label><span>LD Kembar Mayang Pa</span><input v-model="fittingForm.uniforms.kembarMayangPaLd" placeholder="e.g. 104, 108 cm" /></label>
+                <label><span>Size Blangkon</span><input v-model="fittingForm.uniforms.kembarMayangPaBlangkon" placeholder="e.g. 7, 8" /></label>
+                <label><span>Size Slop (Pa)</span><input v-model="fittingForm.uniforms.kembarMayangPaSlop" placeholder="e.g. 42, 43" /></label>
               </div>
             </div>
-            <Store :size="21" />
-          </header>
-          <div class="mini-field-grid">
-            <label v-for="([key, label]) in vendorFields" :key="key">
-              <span>{{ label }}</span>
-              <input v-model="fittingForm.vendors[key]" placeholder="Vendor name / contact / notes" />
-            </label>
+          </article>
+
+          <article class="family-photo-card">
+            <h4>Orang Tua &amp; Besan</h4>
+            <div class="family-photo-card-body">
+              <div class="family-photo-col">
+                <span class="attire-field-label">Foto Baju yang Dipilih</span>
+                <div class="fitting-photo-slot fitting-photo-slot--tall">
+                  <button
+                    v-if="fittingForm.uniforms.ortuImageUrl"
+                    type="button"
+                    class="fitting-photo-preview"
+                    title="Zoom foto baju Orang Tua & Besan"
+                    @click="openPhotoZoom('Baju Orang Tua & Besan', fittingForm.uniforms.ortuImageUrl)"
+                  >
+                    <img :src="fittingForm.uniforms.ortuImageUrl" alt="Foto baju Orang Tua & Besan" loading="lazy" decoding="async" />
+                  </button>
+                  <span v-else class="fitting-photo-empty"><Shirt :size="24" /><small>No Photo</small></span>
+                  <div class="fitting-photo-actions">
+                    <label class="fitting-photo-upload-btn">
+                      <LoaderCircle v-if="uploadingSlot === 'form-ortu-photo'" class="spin" :size="13" />
+                      <UploadCloud v-else :size="13" />
+                      <span>{{ fittingForm.uniforms.ortuImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                      <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, 'form-ortu-photo', (url) => { fittingForm.uniforms.ortuImageUrl = url })" />
+                    </label>
+                    <button v-if="fittingForm.uniforms.ortuImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="fittingForm.uniforms.ortuImageUrl = ''"><X :size="13" /></button>
+                  </div>
+                </div>
+              </div>
+              <div class="family-fields-col">
+                <label><span>LD Ibu &amp; Besan</span><input v-model="fittingForm.uniforms.ortuIbuBesanLd" placeholder="e.g. Ibu 100 cm / Besan 104 cm" /></label>
+                <label><span>Jarik</span><input v-model="fittingForm.uniforms.ortuJarik" placeholder="Motif / keterangan jarik" /></label>
+                <label><span>LD Bapak &amp; Besan</span><input v-model="fittingForm.uniforms.ortuBapakBesanLd" placeholder="e.g. Bapak 110 cm / Besan 112 cm" /></label>
+                <label><span>Size Blangkon</span><input v-model="fittingForm.uniforms.ortuBlangkon" placeholder="e.g. 7, 8" /></label>
+                <label><span>Size Slop</span><input v-model="fittingForm.uniforms.ortuSlop" placeholder="e.g. 42, 43" /></label>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel wedding-mini-form">
+        <header class="wedding-section-head">
+          <div>
+            <span class="section-number">05</span>
+            <div>
+              <span class="eyebrow">Additional items</span>
+              <h3>Others</h3>
+              <p>Softlens, Melati, dan tambahan lainnya.</p>
+            </div>
           </div>
-        </section>
-      </div>
+        </header>
+        <div class="others-field-grid">
+          <label>
+            <span class="softlens-label-row">
+              <span>Softlens</span>
+              <span class="quick-choice-group">
+                <button
+                  v-for="choice in softlensQuickChoices"
+                  :key="choice"
+                  type="button"
+                  class="quick-choice-pill"
+                  :class="{ active: fittingForm.uniforms.softlens === choice }"
+                  @click="fittingForm.uniforms.softlens = choice"
+                >{{ choice }}</button>
+              </span>
+            </span>
+            <input v-model="fittingForm.uniforms.softlens" placeholder="Brown / Grey" />
+          </label>
+          <label>
+            <span>Melati</span>
+            <input v-model="fittingForm.uniforms.melati" placeholder="Detail melati / fresh jasmine" />
+          </label>
+          <label>
+            <span>Tambahan Lain</span>
+            <input v-model="fittingForm.uniforms.tambahan" placeholder="Catatan atau tambahan lainnya" />
+          </label>
+        </div>
+      </section>
 
       <section class="wedding-save-bar">
         <div>
@@ -1329,8 +1546,9 @@ const paginatedFittingList = computed(() => {
       </form>
     </UiModal>
 
-    <UiModal :open="showZoom" title="Attire Details" @close="showZoom = false">
+    <UiModal :open="showZoom" :title="zoomedCustomPhoto ? zoomedCustomPhoto.title : 'Attire Details'" @close="showZoom = false">
       <div v-if="zoomedAttire" class="attire-zoom"><div :class="`attire-${zoomedAttire.category.toLowerCase()}`"><img v-if="zoomedAttire.imageUrl" :src="zoomedAttire.imageUrl" :alt="zoomedAttire.name" /><ImageIcon v-else :size="48" /></div><h3>{{ zoomedAttire.name }}</h3><p>{{ zoomedAttire.code }} · {{ zoomedAttire.category }} · Size {{ zoomedAttire.size }}</p><StatusBadge :label="displayAttireStatus(effectiveStatus(zoomedAttire))" /><span>{{ zoomedAttire.notes || 'No wardrobe notes yet.' }}</span></div>
+      <div v-else-if="zoomedCustomPhoto" class="attire-zoom"><div class="attire-bride"><img :src="zoomedCustomPhoto.imageUrl" :alt="zoomedCustomPhoto.title" /></div><h3>{{ zoomedCustomPhoto.title }}</h3></div>
     </UiModal>
 
     <UiModal :open="showCalendarModal" :title="calendarAttire ? `Attire Calendar — ${calendarAttire.name}` : 'Attire Calendar'" description="Reserved dates are synced automatically from the Fitting Database by customer event date." wide @close="showCalendarModal = false">
@@ -1505,46 +1723,164 @@ const paginatedFittingList = computed(() => {
                 </label>
               </div>
 
-              <div class="couple-detail-grid">
-                <section class="couple-detail-card">
-                  <h4>Bride</h4>
-                  <div class="couple-span-2">
-                    <span class="attire-field-label">Select Bride Attire (Catalog)</span>
-                    <AttireSelect
-                      v-model="event.bride.attireId"
-                      :options="modalBrideAttireOptions"
-                      placeholder="Select Bride attire from catalog"
-                    />
+              <div class="couple-detail-grid couple-detail-grid--stacked">
+                <section class="couple-detail-card bride-visual-card">
+                  <div class="couple-card-head">
+                    <h4>Bride</h4>
+                    <span class="couple-card-sub">Kebaya, Jarik, Look Hijab/Hairdo, Footwear &amp; Request Lain (dengan foto)</span>
                   </div>
-                  <div class="selected-outfit couple-span-2" :class="{ empty: !event.bride.attireId }">
-                    <button
-                      v-if="selectedAttire(event.bride.attireId)?.imageUrl && !brokenImgIds[event.bride.attireId]"
-                      type="button"
-                      class="selected-outfit-thumb"
-                      title="Zoom attire photo"
-                      @click="openZoom(selectedAttire(event.bride.attireId)!)"
-                    >
-                      <img
-                        :src="selectedAttire(event.bride.attireId)?.imageUrl"
-                        :alt="selectedAttire(event.bride.attireId)?.name"
-                        loading="lazy"
-                        decoding="async"
-                        @error="markImgBroken(event.bride.attireId)"
+
+                  <div class="bride-visual-grid">
+                    <!-- 1. Kebaya yang dipilih -->
+                    <div class="bride-visual-item">
+                      <span class="attire-field-label">1. Kebaya yang Dipilih</span>
+                      <div class="fitting-photo-slot">
+                        <button
+                          v-if="event.bride.kebayaImageUrl || (selectedAttire(event.bride.attireId)?.imageUrl && !brokenImgIds[event.bride.attireId])"
+                          type="button"
+                          class="fitting-photo-preview"
+                          title="Zoom foto kebaya"
+                          @click="openPhotoZoom(selectedAttire(event.bride.attireId)?.name || 'Kebaya Bride', event.bride.kebayaImageUrl || selectedAttire(event.bride.attireId)?.imageUrl)"
+                        >
+                          <img
+                            :src="event.bride.kebayaImageUrl || selectedAttire(event.bride.attireId)?.imageUrl"
+                            :alt="selectedAttire(event.bride.attireId)?.name || 'Kebaya'"
+                            loading="lazy"
+                            decoding="async"
+                            @error="!event.bride.kebayaImageUrl && markImgBroken(event.bride.attireId)"
+                          />
+                        </button>
+                        <span v-else class="fitting-photo-empty"><Shirt :size="20" /><small>Foto Kebaya</small></span>
+                        <div class="fitting-photo-actions">
+                          <label class="fitting-photo-upload-btn">
+                            <LoaderCircle v-if="uploadingSlot === `modal-ev-${event.number}-kebaya`" class="spin" :size="13" />
+                            <UploadCloud v-else :size="13" />
+                            <span>{{ event.bride.kebayaImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `modal-ev-${event.number}-kebaya`, (url) => { event.bride.kebayaImageUrl = url })" />
+                          </label>
+                          <button v-if="event.bride.kebayaImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto kustom" @click="event.bride.kebayaImageUrl = ''"><X :size="13" /></button>
+                        </div>
+                      </div>
+                      <AttireSelect
+                        v-model="event.bride.attireId"
+                        :options="modalBrideAttireOptions"
+                        placeholder="Pilih Kebaya dari katalog"
                       />
-                    </button>
-                    <span v-else class="selected-outfit-placeholder"><Shirt :size="20" /></span>
-                    <div>
-                      <strong>{{ selectedAttire(event.bride.attireId)?.name ?? 'No attire selected' }}</strong>
-                      <small>{{ selectedAttire(event.bride.attireId) ? `${selectedAttire(event.bride.attireId)?.code} · Size ${selectedAttire(event.bride.attireId)?.size}` : 'Attire name and preview photo appear automatically once selected' }}</small>
+                      <small v-if="selectedAttire(event.bride.attireId)" class="bride-item-meta">{{ selectedAttire(event.bride.attireId)?.code }} · Size {{ selectedAttire(event.bride.attireId)?.size }}</small>
+                      <div v-if="attireSelectionAlert(event.bride.attireId, modalEditingBooking)" class="attire-inline-alert">
+                        <AlertTriangle :size="13" />
+                        <span>{{ attireSelectionAlert(event.bride.attireId, modalEditingBooking) }}</span>
+                      </div>
+                    </div>
+
+                    <!-- 2. Jarik yang dipilih -->
+                    <div class="bride-visual-item">
+                      <span class="attire-field-label">2. Jarik yang Dipilih</span>
+                      <div class="fitting-photo-slot">
+                        <button
+                          v-if="event.bride.jarikImageUrl"
+                          type="button"
+                          class="fitting-photo-preview"
+                          title="Zoom foto jarik"
+                          @click="openPhotoZoom('Jarik Bride', event.bride.jarikImageUrl)"
+                        >
+                          <img :src="event.bride.jarikImageUrl" alt="Jarik Bride" loading="lazy" decoding="async" />
+                        </button>
+                        <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Jarik</small></span>
+                        <div class="fitting-photo-actions">
+                          <label class="fitting-photo-upload-btn">
+                            <LoaderCircle v-if="uploadingSlot === `modal-ev-${event.number}-jarik`" class="spin" :size="13" />
+                            <UploadCloud v-else :size="13" />
+                            <span>{{ event.bride.jarikImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `modal-ev-${event.number}-jarik`, (url) => { event.bride.jarikImageUrl = url })" />
+                          </label>
+                          <button v-if="event.bride.jarikImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.jarikImageUrl = ''"><X :size="13" /></button>
+                        </div>
+                      </div>
+                      <input v-model="event.bride.jarik" placeholder="Motif / nama jarik" />
+                    </div>
+
+                    <!-- 3. Look Hijab / Hairdo -->
+                    <div class="bride-visual-item">
+                      <span class="attire-field-label">3. Look Hijab / Hairdo</span>
+                      <div class="fitting-photo-slot">
+                        <button
+                          v-if="event.bride.lookImageUrl"
+                          type="button"
+                          class="fitting-photo-preview"
+                          title="Zoom foto look hijab/hairdo"
+                          @click="openPhotoZoom('Look Hijab / Hairdo', event.bride.lookImageUrl)"
+                        >
+                          <img :src="event.bride.lookImageUrl" alt="Look Hijab / Hairdo" loading="lazy" decoding="async" />
+                        </button>
+                        <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Look</small></span>
+                        <div class="fitting-photo-actions">
+                          <label class="fitting-photo-upload-btn">
+                            <LoaderCircle v-if="uploadingSlot === `modal-ev-${event.number}-look`" class="spin" :size="13" />
+                            <UploadCloud v-else :size="13" />
+                            <span>{{ event.bride.lookImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `modal-ev-${event.number}-look`, (url) => { event.bride.lookImageUrl = url })" />
+                          </label>
+                          <button v-if="event.bride.lookImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.lookImageUrl = ''"><X :size="13" /></button>
+                        </div>
+                      </div>
+                      <input v-model="event.bride.look" placeholder="Detail look hijab / hairdo" />
+                    </div>
+
+                    <!-- 4. Footwear -->
+                    <div class="bride-visual-item">
+                      <span class="attire-field-label">4. Footwear</span>
+                      <div class="fitting-photo-slot">
+                        <button
+                          v-if="event.bride.footwearImageUrl"
+                          type="button"
+                          class="fitting-photo-preview"
+                          title="Zoom foto footwear"
+                          @click="openPhotoZoom('Footwear Bride', event.bride.footwearImageUrl)"
+                        >
+                          <img :src="event.bride.footwearImageUrl" alt="Footwear Bride" loading="lazy" decoding="async" />
+                        </button>
+                        <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Footwear</small></span>
+                        <div class="fitting-photo-actions">
+                          <label class="fitting-photo-upload-btn">
+                            <LoaderCircle v-if="uploadingSlot === `modal-ev-${event.number}-footwear`" class="spin" :size="13" />
+                            <UploadCloud v-else :size="13" />
+                            <span>{{ event.bride.footwearImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `modal-ev-${event.number}-footwear`, (url) => { event.bride.footwearImageUrl = url })" />
+                          </label>
+                          <button v-if="event.bride.footwearImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.footwearImageUrl = ''"><X :size="13" /></button>
+                        </div>
+                      </div>
+                      <input v-model="event.bride.shoes" placeholder="Sepatu / heels / size" />
+                    </div>
+
+                    <!-- 5. Request Lain -->
+                    <div class="bride-visual-item">
+                      <span class="attire-field-label">5. Request Lain</span>
+                      <div class="fitting-photo-slot">
+                        <button
+                          v-if="event.bride.otherRequestImageUrl"
+                          type="button"
+                          class="fitting-photo-preview"
+                          title="Zoom foto request lain"
+                          @click="openPhotoZoom('Request Lain Bride', event.bride.otherRequestImageUrl)"
+                        >
+                          <img :src="event.bride.otherRequestImageUrl" alt="Request Lain Bride" loading="lazy" decoding="async" />
+                        </button>
+                        <span v-else class="fitting-photo-empty"><ImageIcon :size="20" /><small>Foto Request</small></span>
+                        <div class="fitting-photo-actions">
+                          <label class="fitting-photo-upload-btn">
+                            <LoaderCircle v-if="uploadingSlot === `modal-ev-${event.number}-request`" class="spin" :size="13" />
+                            <UploadCloud v-else :size="13" />
+                            <span>{{ event.bride.otherRequestImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, `modal-ev-${event.number}-request`, (url) => { event.bride.otherRequestImageUrl = url })" />
+                          </label>
+                          <button v-if="event.bride.otherRequestImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="event.bride.otherRequestImageUrl = ''"><X :size="13" /></button>
+                        </div>
+                      </div>
+                      <input v-model="event.bride.otherRequest" placeholder="Aksesoris / veil / catatan" />
                     </div>
                   </div>
-                  <div v-if="attireSelectionAlert(event.bride.attireId, modalEditingBooking)" class="attire-inline-alert couple-span-2">
-                    <AlertTriangle :size="14" />
-                    <span>{{ attireSelectionAlert(event.bride.attireId, modalEditingBooking) }}</span>
-                  </div>
-                  <label><span>Look</span><input v-model="event.bride.look" placeholder="Makeup look details" /></label>
-                  <label><span>Accessories</span><input v-model="event.bride.accessories" placeholder="Accessories" /></label>
-                  <label class="couple-span-2"><span>Footwear</span><input v-model="event.bride.shoes" placeholder="Shoes / heels" /></label>
                 </section>
 
                 <section class="couple-detail-card">
@@ -1604,44 +1940,86 @@ const paginatedFittingList = computed(() => {
               <span class="section-number">03</span>
               <div>
                 <span class="eyebrow">Family &amp; extras</span>
-                <h3>Uniforms &amp; Details</h3>
-                <p>Domas, Manggolo, Softlens, family attire, and add-on floral/henna requests.</p>
+                <h3>Family Uniforms &amp; Extras</h3>
+                <p>Foto baju yang dipilih beserta rincian ukuran Kembar Mayang (Domas &amp; Manggolo) dan Orang Tua &amp; Besan.</p>
               </div>
             </div>
             <UsersRound :size="21" />
           </header>
-          <div class="uniform-sections">
-            <div class="uniform-group-box">
-              <h4>Domas &amp; Manggolo</h4>
-              <div class="uniform-group-fields uniform-group-fields--two">
-                <label><span>Domas Uniform &amp; Details</span><input v-model="editModalForm.uniforms.domas" placeholder="Color / style / hijab option" /></label>
-                <label><span>Manggolo Uniform &amp; Details</span><input v-model="editModalForm.uniforms.manggolo" placeholder="Manggolo uniform details" /></label>
-                <label><span>Blangkon Qty (pcs)</span><input v-model.number="editModalForm.manggoloBlangkon" type="number" min="0" placeholder="0" /></label>
-                <label><span>Slippers Qty (pairs)</span><input v-model.number="editModalForm.manggoloSlop" type="number" min="0" placeholder="0" /></label>
+          <div class="family-cards-grid">
+            <article class="family-photo-card">
+              <h4>Kembar Mayang (Domas &amp; Manggolo)</h4>
+              <div class="family-photo-card-body">
+                <div class="family-photo-col">
+                  <span class="attire-field-label">Foto Baju yang Dipilih</span>
+                  <div class="fitting-photo-slot fitting-photo-slot--tall">
+                    <button
+                      v-if="editModalForm.uniforms.kembarMayangImageUrl"
+                      type="button"
+                      class="fitting-photo-preview"
+                      title="Zoom foto baju Kembar Mayang"
+                      @click="openPhotoZoom('Baju Kembar Mayang', editModalForm.uniforms.kembarMayangImageUrl)"
+                    >
+                      <img :src="editModalForm.uniforms.kembarMayangImageUrl" alt="Foto baju Kembar Mayang" loading="lazy" decoding="async" />
+                    </button>
+                    <span v-else class="fitting-photo-empty"><Shirt :size="24" /><small>No Photo</small></span>
+                    <div class="fitting-photo-actions">
+                      <label class="fitting-photo-upload-btn">
+                        <LoaderCircle v-if="uploadingSlot === 'modal-km-photo'" class="spin" :size="13" />
+                        <UploadCloud v-else :size="13" />
+                        <span>{{ editModalForm.uniforms.kembarMayangImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, 'modal-km-photo', (url) => { editModalForm.uniforms.kembarMayangImageUrl = url })" />
+                      </label>
+                      <button v-if="editModalForm.uniforms.kembarMayangImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="editModalForm.uniforms.kembarMayangImageUrl = ''"><X :size="13" /></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="family-fields-col">
+                  <label><span>LD Kembar Mayang Pi</span><input v-model="editModalForm.uniforms.kembarMayangPiLd" placeholder="e.g. 92, 96 cm" /></label>
+                  <label><span>Size Slop (Pi)</span><input v-model="editModalForm.uniforms.kembarMayangPiSlop" placeholder="e.g. 38, 39" /></label>
+                  <label><span>LD Kembar Mayang Pa</span><input v-model="editModalForm.uniforms.kembarMayangPaLd" placeholder="e.g. 104, 108 cm" /></label>
+                  <label><span>Size Blangkon</span><input v-model="editModalForm.uniforms.kembarMayangPaBlangkon" placeholder="e.g. 7, 8" /></label>
+                  <label><span>Size Slop (Pa)</span><input v-model="editModalForm.uniforms.kembarMayangPaSlop" placeholder="e.g. 42, 43" /></label>
+                </div>
               </div>
-            </div>
-            <div class="uniform-group-box">
-              <h4>Family &amp; Guest Greeters</h4>
-              <div class="uniform-group-fields uniform-group-fields--three">
-                <label v-for="([key, label, placeholder]) in familyUniformFields" :key="key">
-                  <span>{{ label }}</span>
-                  <input v-model="editModalForm.uniforms[key]" :placeholder="placeholder" />
-                </label>
+            </article>
+
+            <article class="family-photo-card">
+              <h4>Orang Tua &amp; Besan</h4>
+              <div class="family-photo-card-body">
+                <div class="family-photo-col">
+                  <span class="attire-field-label">Foto Baju yang Dipilih</span>
+                  <div class="fitting-photo-slot fitting-photo-slot--tall">
+                    <button
+                      v-if="editModalForm.uniforms.ortuImageUrl"
+                      type="button"
+                      class="fitting-photo-preview"
+                      title="Zoom foto baju Orang Tua & Besan"
+                      @click="openPhotoZoom('Baju Orang Tua & Besan', editModalForm.uniforms.ortuImageUrl)"
+                    >
+                      <img :src="editModalForm.uniforms.ortuImageUrl" alt="Foto baju Orang Tua & Besan" loading="lazy" decoding="async" />
+                    </button>
+                    <span v-else class="fitting-photo-empty"><Shirt :size="24" /><small>No Photo</small></span>
+                    <div class="fitting-photo-actions">
+                      <label class="fitting-photo-upload-btn">
+                        <LoaderCircle v-if="uploadingSlot === 'modal-ortu-photo'" class="spin" :size="13" />
+                        <UploadCloud v-else :size="13" />
+                        <span>{{ editModalForm.uniforms.ortuImageUrl ? 'Ganti Foto' : 'Upload Foto' }}</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleFittingPhotoUpload($event, 'modal-ortu-photo', (url) => { editModalForm.uniforms.ortuImageUrl = url })" />
+                      </label>
+                      <button v-if="editModalForm.uniforms.ortuImageUrl" type="button" class="fitting-photo-remove-btn" title="Hapus foto" @click="editModalForm.uniforms.ortuImageUrl = ''"><X :size="13" /></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="family-fields-col">
+                  <label><span>LD Ibu &amp; Besan</span><input v-model="editModalForm.uniforms.ortuIbuBesanLd" placeholder="e.g. Ibu 100 cm / Besan 104 cm" /></label>
+                  <label><span>Jarik</span><input v-model="editModalForm.uniforms.ortuJarik" placeholder="Motif / keterangan jarik" /></label>
+                  <label><span>LD Bapak &amp; Besan</span><input v-model="editModalForm.uniforms.ortuBapakBesanLd" placeholder="e.g. Bapak 110 cm / Besan 112 cm" /></label>
+                  <label><span>Size Blangkon</span><input v-model="editModalForm.uniforms.ortuBlangkon" placeholder="e.g. 7, 8" /></label>
+                  <label><span>Size Slop</span><input v-model="editModalForm.uniforms.ortuSlop" placeholder="e.g. 42, 43" /></label>
+                </div>
               </div>
-            </div>
-            <div class="uniform-group-box">
-              <h4>Contact Lenses &amp; Extras</h4>
-              <div class="uniform-group-fields uniform-group-fields--two">
-                <label class="is-optional">
-                  <span>Contact Lenses <em class="opt-tag">Optional</em></span>
-                  <SearchSelect v-model="editModalForm.uniforms.softlens" :options="softlensSelectOptions" clearable placeholder="Select lens type" search-placeholder="Search lens…" />
-                </label>
-                <label v-for="([key, label, placeholder]) in addonUniformFields" :key="key">
-                  <span>{{ label }}</span>
-                  <input v-model="editModalForm.uniforms[key]" :placeholder="placeholder" />
-                </label>
-              </div>
-            </div>
+            </article>
           </div>
         </section>
 
@@ -1650,17 +2028,36 @@ const paginatedFittingList = computed(() => {
             <div>
               <span class="section-number">04</span>
               <div>
-                <span class="eyebrow">Vendor directory</span>
-                <h3>Partner Wedding Vendors</h3>
-                <p>Track all supporting vendors for this wedding day.</p>
+                <span class="eyebrow">Additional items</span>
+                <h3>Others</h3>
+                <p>Softlens, Melati, dan tambahan lainnya.</p>
               </div>
             </div>
-            <Store :size="21" />
-          </header>
-          <div class="mini-field-grid">
-            <label v-for="([key, label]) in vendorFields" :key="key">
-              <span>{{ label }}</span>
-              <input v-model="editModalForm.vendors[key]" placeholder="Vendor name / contact / notes" />
+        </header>
+          <div class="others-field-grid">
+            <label>
+              <span class="softlens-label-row">
+                <span>Softlens</span>
+                <span class="quick-choice-group">
+                  <button
+                    v-for="choice in softlensQuickChoices"
+                    :key="choice"
+                    type="button"
+                    class="quick-choice-pill"
+                    :class="{ active: editModalForm.uniforms.softlens === choice }"
+                    @click="editModalForm.uniforms.softlens = choice"
+                  >{{ choice }}</button>
+                </span>
+              </span>
+              <input v-model="editModalForm.uniforms.softlens" placeholder="Brown / Grey" />
+            </label>
+            <label>
+              <span>Melati</span>
+              <input v-model="editModalForm.uniforms.melati" placeholder="Detail melati / fresh jasmine" />
+            </label>
+            <label>
+              <span>Tambahan Lain</span>
+              <input v-model="editModalForm.uniforms.tambahan" placeholder="Catatan atau tambahan lainnya" />
             </label>
           </div>
         </section>

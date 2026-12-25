@@ -265,6 +265,85 @@ describe('Wedding Portal — Acara, Domas/Manggolo & Softlens', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1)
   })
 
+  it('stores revised Bride visual fields, Kembar Mayang & Ortu photo card fields, and Others section without Partner Vendors in PDF', async () => {
+    const store = useCrmStore()
+    const booking = store.bookingFor('b-1')!
+    const saved = store.saveWeddingForm({
+      id: 'wf-rev-1',
+      bookingId: booking.id,
+      measurements: { ayah: { LKepala: '56', Slop: '42' } },
+      events: [
+        {
+          number: 1,
+          name: 'Akad Nikah',
+          readyTime: '05:30',
+          timeNote: 'Ready pagi',
+          bride: {
+            attireId: 'attire-1',
+            kebayaImageUrl: 'data:image/jpeg;base64,kebaya',
+            jarik: 'Sidomukti',
+            jarikImageUrl: 'data:image/jpeg;base64,jarik',
+            look: 'Hijabdo Paes',
+            lookImageUrl: 'data:image/jpeg;base64,look',
+            accessories: '',
+            shoes: 'Heels 38',
+            footwearImageUrl: 'data:image/jpeg;base64,shoes',
+            otherRequest: 'Veil panjang',
+            otherRequestImageUrl: 'data:image/jpeg;base64,req',
+          },
+          groom: { attireId: 'attire-4', look: 'Beskap', accessories: 'Keris', shoes: '42' },
+        },
+      ],
+      uniforms: {
+        kembarMayangImageUrl: 'data:image/jpeg;base64,km',
+        kembarMayangPiLd: '92, 96 cm',
+        kembarMayangPiSlop: '38, 39',
+        kembarMayangPaLd: '104, 108 cm',
+        kembarMayangPaBlangkon: '7, 8',
+        kembarMayangPaSlop: '42, 43',
+        ortuImageUrl: 'data:image/jpeg;base64,ortu',
+        ortuIbuBesanLd: '100 / 104 cm',
+        ortuJarik: 'Parang Rusak',
+        ortuBapakBesanLd: '110 / 112 cm',
+        ortuBlangkon: '7, 8',
+        ortuSlop: '42, 43',
+        softlens: 'Brown',
+        melati: 'Melati Jogja',
+        tambahan: 'Extra touch up ibu',
+      },
+      manggoloBlangkon: null,
+      manggoloSlop: null,
+      vendors: {},
+      updatedAt: '',
+    })
+
+    expect(saved.events[0]!.bride.jarik).toBe('Sidomukti')
+    expect(saved.events[0]!.bride.otherRequest).toBe('Veil panjang')
+    expect(saved.uniforms.kembarMayangPiLd).toBe('92, 96 cm')
+    expect(saved.uniforms.ortuJarik).toBe('Parang Rusak')
+    expect(saved.uniforms.softlens).toBe('Brown')
+
+    const doc = await buildWeddingFittingPdfDoc({
+      form: saved,
+      booking,
+      attireList: store.weddingAttire,
+    })
+
+    const rawPdfText = doc.output()
+    expect(rawPdfText).toContain('4. Others')
+    expect(rawPdfText).not.toContain('Partner Wedding Vendors')
+    expect(rawPdfText).toContain('KEMBAR MAYANG')
+    expect(rawPdfText).toContain('ORANG TUA & BESAN')
+    expect(rawPdfText).toContain('LD Kembar Mayang Pi: 92, 96 cm')
+    expect(rawPdfText).toContain('LD Ibu & Besan: 100 / 104 cm')
+    expect(rawPdfText).toContain('Jarik: Parang Rusak')
+    expect(rawPdfText).toContain('Look Hijab / Hairdo')
+    expect(rawPdfText).toContain('Request Lain')
+    expect(rawPdfText).toContain('Softlens')
+    expect(rawPdfText).toContain('Melati')
+    expect(rawPdfText).toContain('Tambahan Lain')
+  })
+
   it('derives attire Tersedia/Terpakai status and schedule dates from fitting DB, and supports photo update', () => {
     const store = useCrmStore()
     const attire1 = store.weddingAttire.find((a) => a.id === 'attire-1')!
